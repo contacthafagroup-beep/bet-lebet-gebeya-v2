@@ -316,6 +316,7 @@
         }
       };
 
+      // --- START OF UPDATED handleAuthSubmit ---
       const handleAuthSubmit = async (event) => {
         event.preventDefault();
         const form = event.target;
@@ -352,12 +353,45 @@
           // onAuthStateChanged will handle updating the user data/role
         } catch (error) {
           console.error("Auth error:", error);
-          const message = error.message.includes("auth/invalid-credential")
-            ? "Invalid email or password."
-            : error.message;
-          showToast(`Authentication Failed: ${message}`, "error");
+          let message = "Authentication Failed. Please try again."; // Default message
+
+          // Check specifically for login errors
+          if (type === "login") {
+            // Firebase often uses 'auth/invalid-credential' for BOTH 'user not found' and 'wrong password'
+            // to prevent guessing valid emails. We'll specifically check for it.
+            // 'auth/user-not-found' might appear in older setups or specific configurations.
+            if (
+              error.code === "auth/invalid-credential" ||
+              error.code === "auth/user-not-found"
+            ) {
+              // *** THIS IS THE NEW MESSAGE YOU WANTED ***
+              message =
+                "Account not found with this email. Please register first.";
+              // You could even automatically switch the modal to register here if you wanted
+              // For example: openModal('register', { email: email });
+            } else {
+              // For any other login error (like network issues, etc.)
+              message = `Login Failed: ${error.message.replace(
+                "Firebase: ",
+                ""
+              )}`;
+            }
+          } else {
+            // Handle registration errors (type === 'register')
+            if (error.code === "auth/email-already-in-use") {
+              message =
+                "This email is already registered. Please sign in instead.";
+            } else {
+              message = `Registration Failed: ${error.message.replace(
+                "Firebase: ",
+                ""
+              )}`;
+            }
+          }
+          showToast(message, "error"); // Show the specific error message
         }
       };
+      // --- END OF UPDATED handleAuthSubmit ---
 
       // --- Cart Logic ---
 
@@ -810,114 +844,114 @@
             return "#";
           };
           return `
-                  <div class="space-y-2">
-                      <button onclick="this.nextElementSibling.classList.toggle('hidden'); this.querySelector('i:last-child').classList.toggle('rotate-180')" class="flex items-center w-full text-left py-1 hover:text-amber-400 transition">
-                          <i class="fas fa-${icon} mr-3 text-sm"></i>
-                          <span class="font-bold text-sm">${title}</span>
-                          <i class="fas fa-chevron-down ml-auto text-xs opacity-75 transition-transform"></i>
-                      </button>
-                      <ul class="space-y-1 pl-6 transition-all duration-300 ease-in-out border-l border-emerald-700 ml-1 hidden">
-                          ${items
-                            .map(
-                              (item) => `
-                            <li class="text-xs">
-                                <a href="${getHref(
-                                  item
-                                )}" class="hover:text-amber-400 transition block break-words" target="_blank" rel="noopener noreferrer">${item}</a>
-                            </li>
-                          `
-                            )
-                            .join("")}
-                      </ul>
-                  </div>
-                `;
+                <div class="space-y-2">
+                    <button onclick="this.nextElementSibling.classList.toggle('hidden'); this.querySelector('i:last-child').classList.toggle('rotate-180')" class="flex items-center w-full text-left py-1 hover:text-amber-400 transition">
+                        <i class="fas fa-${icon} mr-3 text-sm"></i>
+                        <span class="font-bold text-sm">${title}</span>
+                        <i class="fas fa-chevron-down ml-auto text-xs opacity-75 transition-transform"></i>
+                    </button>
+                    <ul class="space-y-1 pl-6 transition-all duration-300 ease-in-out border-l border-emerald-700 ml-1 hidden">
+                        ${items
+                          .map(
+                            (item) => `
+                        <li class="text-xs">
+                            <a href="${getHref(
+                              item
+                            )}" class="hover:text-amber-400 transition block break-words" target="_blank" rel="noopener noreferrer">${item}</a>
+                        </li>
+                      `
+                          )
+                          .join("")}
+                    </ul>
+                </div>
+              `;
         };
         const renderSocialIcon = (icon, link) => `
-              <a href="${link}" target="_blank" rel="noopener noreferrer" class="text-gray-400 hover:text-amber-400 transition duration-300 mx-2">
-                  <i class="fab fa-${icon} text-xl"></i>
-              </a>
-            `;
+            <a href="${link}" target="_blank" rel="noopener noreferrer" class="text-gray-400 hover:text-amber-400 transition duration-300 mx-2">
+                <i class="fab fa-${icon} text-xl"></i>
+            </a>
+          `;
 
         return `
-                <footer class="bg-emerald-900 text-gray-200 mt-12">
-                    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-                        <div class="grid grid-cols-2 md:grid-cols-4 gap-8 border-b border-emerald-800 pb-8 mb-8">
-                            <div>
-                                <h4 class="text-xl font-bold text-amber-400 mb-4">Quick Links</h4>
-                                <ul class="space-y-2 text-sm">
-                                    <li><button onclick="window.app.navigate('Home')" class="hover:text-amber-400 transition">Home</button></li>
-                                    <li><button onclick="window.app.navigate('Category', { category: 'All' })" class="hover:text-amber-400 transition">Shop All</button></li>
-                                    <li><button onclick="window.app.navigate('About')" class="hover:text-amber-400 transition">Our Mission</button></li>
-                                    <li><button onclick="window.app.navigate('Contact')" class="hover:text-amber-400 transition">Support</button></li>
-                                </ul>
-                            </div>
-                            <div>
-                                <h4 class="text-xl font-bold text-amber-400 mb-4">Contact Hossana</h4>
-                                <div class="space-y-3 text-sm">
-                                    ${renderCollapsibleContactList(
-                                      "Emails",
-                                      "envelope",
-                                      EMAILS,
-                                      "email"
-                                    )}
-                                    ${renderCollapsibleContactList(
-                                      "Phone Lines",
-                                      "phone",
-                                      PHONE_NUMBERS,
-                                      "phone"
-                                    )}
-                                    ${renderCollapsibleContactList(
-                                      "WhatsApp",
-                                      "whatsapp",
-                                      WHATSAPP_NUMBERS,
-                                      "whatsapp"
-                                    )}
-                                    <div class="flex items-center pt-2">
-                                        <i class="fas fa-map-marker-alt mr-3 text-sm"></i>
-                                        <span>Hossana, Ethiopia</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="col-span-2 md:col-span-2">
-                                <h4 class="text-xl font-bold text-amber-400 mb-4">Social Media Hub</h4>
-                                <div class="flex flex-wrap text-2xl">
-                                    ${renderSocialIcon(
-                                      "tiktok",
-                                      SOCIAL_LINKS.tiktok
-                                    )}
-                                    ${renderSocialIcon(
-                                      "facebook-f",
-                                      SOCIAL_LINKS.facebook
-                                    )}
-                                    ${renderSocialIcon(
-                                      "telegram-plane",
-                                      SOCIAL_LINKS.telegram
-                                    )}
-                                    ${renderSocialIcon(
-                                      "twitter",
-                                      SOCIAL_LINKS.twitter
-                                    )}
-                                    ${renderSocialIcon(
-                                      "instagram",
-                                      SOCIAL_LINKS.instagram
-                                    )}
-                                    ${renderSocialIcon(
-                                      "linkedin-in",
-                                      SOCIAL_LINKS.linkedin
-                                    )}
-                                    ${renderSocialIcon(
-                                      "youtube",
-                                      SOCIAL_LINKS.youtube
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="text-center text-sm pt-4 border-t">
-                            &copy; ${new Date().getFullYear()} ቤት ለቤት ገበያ (Bet Le Bet Gebeya). All Rights Reserved.
-                        </div>
-                    </div>
-                </footer>
-              `;
+              <footer class="bg-emerald-900 text-gray-200 mt-12">
+                  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+                      <div class="grid grid-cols-2 md:grid-cols-4 gap-8 border-b border-emerald-800 pb-8 mb-8">
+                          <div>
+                              <h4 class="text-xl font-bold text-amber-400 mb-4">Quick Links</h4>
+                              <ul class="space-y-2 text-sm">
+                                  <li><button onclick="window.app.navigate('Home')" class="hover:text-amber-400 transition">Home</button></li>
+                                  <li><button onclick="window.app.navigate('Category', { category: 'All' })" class="hover:text-amber-400 transition">Shop All</button></li>
+                                  <li><button onclick="window.app.navigate('About')" class="hover:text-amber-400 transition">Our Mission</button></li>
+                                  <li><button onclick="window.app.navigate('Contact')" class="hover:text-amber-400 transition">Support</button></li>
+                              </ul>
+                          </div>
+                          <div>
+                              <h4 class="text-xl font-bold text-amber-400 mb-4">Contact Hossana</h4>
+                              <div class="space-y-3 text-sm">
+                                  ${renderCollapsibleContactList(
+                                    "Emails",
+                                    "envelope",
+                                    EMAILS,
+                                    "email"
+                                  )}
+                                  ${renderCollapsibleContactList(
+                                    "Phone Lines",
+                                    "phone",
+                                    PHONE_NUMBERS,
+                                    "phone"
+                                  )}
+                                  ${renderCollapsibleContactList(
+                                    "WhatsApp",
+                                    "whatsapp",
+                                    WHATSAPP_NUMBERS,
+                                    "whatsapp"
+                                  )}
+                                  <div class="flex items-center pt-2">
+                                      <i class="fas fa-map-marker-alt mr-3 text-sm"></i>
+                                      <span>Hossana, Ethiopia</span>
+                                  </div>
+                              </div>
+                          </div>
+                          <div class="col-span-2 md:col-span-2">
+                              <h4 class="text-xl font-bold text-amber-400 mb-4">Social Media Hub</h4>
+                              <div class="flex flex-wrap text-2xl">
+                                  ${renderSocialIcon(
+                                    "tiktok",
+                                    SOCIAL_LINKS.tiktok
+                                  )}
+                                  ${renderSocialIcon(
+                                    "facebook-f",
+                                    SOCIAL_LINKS.facebook
+                                  )}
+                                  ${renderSocialIcon(
+                                    "telegram-plane",
+                                    SOCIAL_LINKS.telegram
+                                  )}
+                                  ${renderSocialIcon(
+                                    "twitter",
+                                    SOCIAL_LINKS.twitter
+                                  )}
+                                  ${renderSocialIcon(
+                                    "instagram",
+                                    SOCIAL_LINKS.instagram
+                                  )}
+                                  ${renderSocialIcon(
+                                    "linkedin-in",
+                                    SOCIAL_LINKS.linkedin
+                                  )}
+                                  ${renderSocialIcon(
+                                    "youtube",
+                                    SOCIAL_LINKS.youtube
+                                  )}
+                              </div>
+                          </div>
+                      </div>
+                      <div class="text-center text-sm pt-4 border-t">
+                          &copy; ${new Date().getFullYear()} ቤት ለቤት ገበያ (Bet Le Bet Gebeya). All Rights Reserved.
+                      </div>
+                  </div>
+              </footer>
+            `;
       };
 
       const renderProductCard = (product) => {
@@ -1009,19 +1043,19 @@
                         ${categories
                           .map(
                             (cat) => `
-                                <button onclick="window.app.navigate('Category', { category: '${
-                                  cat.name
-                                }' })" class="p-4 bg-gray-50 border rounded-xl text-center hover:shadow-lg hover:border-emerald-700 transition duration-300 transform hover:-translate-y-1 group">
-                                    <i class="fas fa-${
-                                      cat.icon
-                                    } text-3xl text-amber-500 mb-2 transition-transform duration-300 group-hover:scale-110 group-hover:animate-pulse ${
+                              <button onclick="window.app.navigate('Category', { category: '${
+                                cat.name
+                              }' })" class="p-4 bg-gray-50 border rounded-xl text-center hover:shadow-lg hover:border-emerald-700 transition duration-300 transform hover:-translate-y-1 group">
+                                  <i class="fas fa-${
+                                    cat.icon
+                                  } text-3xl text-amber-500 mb-2 transition-transform duration-300 group-hover:scale-110 group-hover:animate-pulse ${
                               cat.class || ""
                             }"></i>
-                                    <p class="font-semibold text-gray-700">${
-                                      cat.name
-                                    }</p>
-                                </button>
-                              `
+                                  <p class="font-semibold text-gray-700">${
+                                    cat.name
+                                  }</p>
+                              </button>
+                            `
                           )
                           .join("")}
                     </div>
@@ -1122,12 +1156,12 @@
 
         if (!product) {
           return `<div class="text-center p-12 max-w-xl mx-auto">
-                    <h1 class="text-3xl font-bold text-red-600 mb-4">Product Not Found</h1>
-                    <p class="text-lg text-gray-600">The product you are looking for does not exist or has been discontinued.</p>
-                    <button onclick="window.app.navigate('Home')" class="mt-6 text-emerald-700 hover:text-amber-500 font-semibold transition">
-                        <i class="fas fa-arrow-left mr-2"></i> Back to Shopping
-                    </button>
-                </div>`;
+                      <h1 class="text-3xl font-bold text-red-600 mb-4">Product Not Found</h1>
+                      <p class="text-lg text-gray-600">The product you are looking for does not exist or has been discontinued.</p>
+                      <button onclick="window.app.navigate('Home')" class="mt-6 text-emerald-700 hover:text-amber-500 font-semibold transition">
+                          <i class="fas fa-arrow-left mr-2"></i> Back to Shopping
+                      </button>
+                  </div>`;
         }
 
         const productReviews = allReviews.filter(
@@ -1268,7 +1302,7 @@
       const renderAboutPage = () => `
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
             <h1 class="text-5xl font-extrabold text-emerald-700 text-center">Our Mission: Bringing Gebeya Home</h1>
-            
+
             <div class="bg-white p-8 rounded-xl shadow-2xl border-t-4 border-amber-400">
                 <h2 class="text-3xl font-bold text-gray-800 mb-4 flex items-center"><i class="fas fa-seedling text-emerald-500 mr-3"></i>Farm-to-Door Philosophy</h2>
                 <p class="text-lg text-gray-600 leading-relaxed">
@@ -1290,7 +1324,7 @@
                     </p>
                 </div>
             </div>
-            
+
             <div class="text-center pt-8 border-t">
                 <h2 class="text-3xl font-bold text-emerald-800 mb-4">Ready to Taste the Difference?</h2>
                 <button onclick="window.app.navigate('Category', { category: 'All' })" class="mt-4 bg-emerald-600 text-white font-bold py-3 px-8 rounded-full text-lg hover:bg-emerald-700 shadow-lg transition">
@@ -1303,7 +1337,7 @@
       const renderContactPage = () => `
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <h1 class="text-5xl font-extrabold text-emerald-700 text-center mb-12">Get In Touch</h1>
-            
+
             <div class="grid md:grid-cols-2 gap-10">
                 <div class="bg-white p-8 rounded-xl shadow-2xl space-y-6">
                     <h2 class="text-3xl font-bold text-gray-800 mb-4">Contact Information</h2>
@@ -1337,7 +1371,7 @@
                         </div>
                     </div>
                 </div>
-                
+
                 <div class="bg-gray-50 p-8 rounded-xl shadow-xl">
                     <h2 class="text-3xl font-bold text-emerald-700 mb-4">Send Us a Message</h2>
                     <form onsubmit="window.app.handleContactSubmit(event)" class="space-y-4">
@@ -1418,7 +1452,7 @@
         return `
             <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
                 <h1 class="text-4xl font-extrabold text-emerald-700 mb-8">Your Shopping Basket</h1>
-                
+
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-lg">
                         ${
@@ -1433,7 +1467,7 @@
                           `
                         }
                     </div>
-                    
+
                     <div class="lg:col-span-1 bg-gray-50 p-6 rounded-xl shadow-lg h-fit sticky top-24">
                         <h2 class="text-2xl font-bold text-emerald-800 mb-4 border-b pb-2">Order Summary</h2>
                         <div class="space-y-3">
@@ -1444,14 +1478,14 @@
                               totalDeliveryFee
                             )}</span></div>
                             <div class="flex justify-between pt-3 border-t-2 border-amber-400">
-                                <span class="text-xl font-bold text-gray-900">Total:</span> 
+                                <span class="text-xl font-bold text-gray-900">Total:</span>
                                 <span class="text-xl font-bold text-emerald-700">${formatPrice(
                                   total
                                 )}</span>
                             </div>
                         </div>
-                        
-                        <button 
+
+                        <button
                             onclick="${
                               cartItems.length > 0
                                 ? "window.app.navigate('Checkout')"
@@ -1503,18 +1537,18 @@
         return `
             <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
                 <h1 class="text-4xl font-extrabold text-emerald-700 mb-8">Checkout</h1>
-                
+
                 <form onsubmit="window.app.handlePlaceOrder(event)" class="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     <div class="lg:col-span-2 bg-white p-8 rounded-xl shadow-lg space-y-6">
                         <h2 class="text-2xl font-bold text-gray-800 border-b pb-3 mb-4">Delivery Details</h2>
-                        
+
                         <div>
                             <label for="email" class="block text-sm font-medium text-gray-700">Email Address</label>
                             <input type="email" id="email" name="email" value="${
                               user.email || ""
                             }" required readonly class="mt-1 w-full p-3 border border-gray-300 rounded-lg bg-gray-100 cursor-not-allowed">
                         </div>
-                        
+
                         <div>
                             <label for="phone" class="block text-sm font-medium text-gray-700">Phone Number (Required)</label>
                             <input type="tel" id="phone" name="phone" value="${
@@ -1529,14 +1563,14 @@
                             }</textarea>
                             <p class="text-xs text-gray-500 mt-1">Hossana City, Sub-City/Kebele, House Number/Landmark.</p>
                         </div>
-                        
+
                         <h2 class="text-2xl font-bold text-gray-800 border-b pb-3 mb-4 pt-4">Payment Method (COD Only)</h2>
                         <div class="flex items-center bg-emerald-50 p-4 rounded-lg border border-emerald-300">
                             <input type="radio" id="cod" name="payment_method" value="COD" checked class="h-4 w-4 text-emerald-600 border-gray-300 focus:ring-emerald-500">
                             <label for="cod" class="ml-3 text-lg font-medium text-gray-700">Cash on Delivery (Pay when we arrive)</label>
                         </div>
                     </div>
-                    
+
                     <div class="lg:col-span-1 bg-gray-50 p-6 rounded-xl shadow-lg h-fit sticky top-24">
                         <h2 class="text-2xl font-bold text-amber-500 mb-4 border-b pb-2">Your Order</h2>
                         <div class="space-y-3">
@@ -1545,13 +1579,13 @@
                               totalDeliveryFee
                             )}</span></div>
                             <div class="flex justify-between pt-3 border-t-2 border-emerald-700">
-                                <span class="text-2xl font-bold text-gray-900">Final Total:</span> 
+                                <span class="text-2xl font-bold text-gray-900">Final Total:</span>
                                 <span class="text-2xl font-bold text-amber-500">${formatPrice(
                                   total
                                 )}</span>
                             </div>
                         </div>
-                        
+
                         <button type="submit" class="mt-6 w-full py-3 rounded-lg text-white text-lg font-bold transition shadow-lg bg-emerald-700 hover:bg-emerald-600">
                             <i class="fas fa-truck mr-2"></i> Place Order (COD)
                         </button>
@@ -1623,7 +1657,7 @@
                     <p class="text-sm text-gray-600">Shipping to: ${
                       order.shippingAddress
                     }</p>
-                    
+
                     <button onclick="window.app.openModal('order_detail', ${JSON.stringify(
                       order.items
                     ).replace(
@@ -1690,7 +1724,7 @@
         return `
             <div class="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
                 <h1 class="text-4xl font-extrabold text-emerald-700 text-center mb-8">My Profile</h1>
-                
+
                 <div class="bg-white p-8 rounded-xl shadow-2xl space-y-6">
                     <div class="text-center">
                         <i class="fas fa-user-circle text-6xl text-amber-500 mb-3"></i>
@@ -1703,7 +1737,7 @@
                             : "bg-emerald-100 text-emerald-600"
                         }">${user.role.toUpperCase()}</span>
                     </div>
-                    
+
                     <div class="space-y-4 border-t pt-4">
                         <div class="flex justify-between items-center py-2 border-b">
                             <span class="font-medium text-gray-600">User ID</span>
@@ -1724,7 +1758,7 @@
                             }</span>
                         </div>
                     </div>
-                    
+
                     <div class="flex justify-between pt-4 border-t">
                         <button onclick="window.app.navigate('OrderTracking')" class="bg-amber-400 text-emerald-900 font-bold py-2 px-6 rounded-lg hover:bg-amber-300 transition shadow-md">
                             <i class="fas fa-receipt mr-2"></i> View Orders
@@ -1770,7 +1804,7 @@
                     </td>
                     <td class="px-6 py-4 space-x-2 whitespace-nowrap">
                         <button onclick="window.app.openModal('message', {
-                            title: 'Full Review from ${r.userEmail}', 
+                            title: 'Full Review from ${r.userEmail}',
                             body: \`Rating: ${r.rating}/5<br>Comment: ${
               r.comment
             }<br>${
@@ -1851,7 +1885,7 @@
                     </td>
                     <td class="px-6 py-4 space-x-2 whitespace-nowrap">
                         <button onclick="window.app.openModal('message', {
-                            title: 'Customer Message from ${m.name}', 
+                            title: 'Customer Message from ${m.name}',
                             body: \`${fullMessageBody}\`,
                             confirmAction: false
                         })" class="text-blue-600 hover:text-blue-800"><i class="fas fa-eye"></i> View</button>
@@ -1990,71 +2024,71 @@
                 .join("");
 
               const fullOrderBody = `
-                  <div class='text-left space-y-2'>
-                      <p><strong>Order ID:</strong> ${order.id.substring(
-                        0,
-                        8
-                      )}...</p>
-                      <p><strong>Date:</strong> ${dateString}</p>
-                      <p><strong>Customer:</strong> ${order.userEmail}</p>
-                      <p><strong>Phone:</strong> ${
-                        order.contactPhone || "N/A"
-                      }</p>
-                      <p><strong>Address:</strong> ${
-                        order.shippingAddress || "N/A"
-                      }</p>
-                      <p><strong>Total:</strong> ${formatPrice(
-                        order.totalAmount
-                      )}</p>
-                      <hr class='my-2'>
-                      <p><strong>Items:</strong></p>
-                      <ul class='list-disc list-inside text-sm'>
-                          ${itemsHtml}
-                      </ul>
-                  </div>
-                `
+                <div class='text-left space-y-2'>
+                    <p><strong>Order ID:</strong> ${order.id.substring(
+                      0,
+                      8
+                    )}...</p>
+                    <p><strong>Date:</strong> ${dateString}</p>
+                    <p><strong>Customer:</strong> ${order.userEmail}</p>
+                    <p><strong>Phone:</strong> ${
+                      order.contactPhone || "N/A"
+                    }</p>
+                    <p><strong>Address:</strong> ${
+                      order.shippingAddress || "N/A"
+                    }</p>
+                    <p><strong>Total:</strong> ${formatPrice(
+                      order.totalAmount
+                    )}</p>
+                    <hr class='my-2'>
+                    <p><strong>Items:</strong></p>
+                    <ul class='list-disc list-inside text-sm'>
+                        ${itemsHtml}
+                    </ul>
+                </div>
+              `
                 .replace(/'/g, "\\'")
                 .replace(/\n/g, ""); // Escape for onclick
 
               return `
-                  <tr class="border-b hover:bg-gray-50">
-                      <td class="px-6 py-4 font-medium text-gray-900">${order.id.substring(
-                        0,
-                        8
-                      )}...</td>
-                      <td class="px-6 py-4">${order.userEmail}</td>
-                      <td class="px-6 py-4">${order.contactPhone || "N/A"}</td>
-                      <td class="px-6 py-4 max-w-[200px] truncate" title="${
-                        order.shippingAddress || "N/A"
-                      }">${order.shippingAddress || "N/A"}</td>
-                      <td class="px-6 py-4 font-semibold text-emerald-700">${formatPrice(
-                        order.totalAmount
-                      )}</td>
-                      <td class="px-6 py-4"><span class="text-white px-3 py-1 text-xs font-bold rounded-full ${statusClass}">${
+                <tr class="border-b hover:bg-gray-50">
+                    <td class="px-6 py-4 font-medium text-gray-900">${order.id.substring(
+                      0,
+                      8
+                    )}...</td>
+                    <td class="px-6 py-4">${order.userEmail}</td>
+                    <td class="px-6 py-4">${order.contactPhone || "N/A"}</td>
+                    <td class="px-6 py-4 max-w-[200px] truncate" title="${
+                      order.shippingAddress || "N/A"
+                    }">${order.shippingAddress || "N/A"}</td>
+                    <td class="px-6 py-4 font-semibold text-emerald-700">${formatPrice(
+                      order.totalAmount
+                    )}</td>
+                    <td class="px-6 py-4"><span class="text-white px-3 py-1 text-xs font-bold rounded-full ${statusClass}">${
                 order.status
               }</span></td>
-                      <td class="px-6 py-4 whitespace-nowrap">
-                          <button onclick="window.app.openModal('message', {
-                              title: 'Order Details',
-                              body: '${fullOrderBody}',
-                              confirmAction: false
-                          })" class="text-blue-600 hover:text-blue-800"><i class="fas fa-eye"></i></button>
-                          
-                          <select onchange="window.app.updateOrderStatus('${
-                            order.id
-                          }', this.value)" class="ml-2 border rounded p-1 text-sm">
-                              <option value="${
-                                order.status
-                              }" selected disabled>${order.status}</option>
-                              <option value="Pending">Pending</option>
-                              <option value="Processing">Processing</option>
-                              <option value="Shipped">Shipped</option>
-                              <option value="Delivered">Delivered</option>
-                              <option value="Cancelled">Cancelled</option>
-                          </select>
-                      </td>
-                  </tr>
-                `;
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <button onclick="window.app.openModal('message', {
+                            title: 'Order Details',
+                            body: '${fullOrderBody}',
+                            confirmAction: false
+                        })" class="text-blue-600 hover:text-blue-800"><i class="fas fa-eye"></i></button>
+
+                        <select onchange="window.app.updateOrderStatus('${
+                          order.id
+                        }', this.value)" class="ml-2 border rounded p-1 text-sm">
+                            <option value="${order.status}" selected disabled>${
+                order.status
+              }</option>
+                            <option value="Pending">Pending</option>
+                            <option value="Processing">Processing</option>
+                            <option value="Shipped">Shipped</option>
+                            <option value="Delivered">Delivered</option>
+                            <option value="Cancelled">Cancelled</option>
+                        </select>
+                    </td>
+                </tr>
+              `;
             })
             .join("");
 
@@ -2135,7 +2169,7 @@
         return `
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <h1 class="text-4xl font-extrabold text-emerald-700 mb-8">Admin Dashboard</h1>
-                
+
                 <div class="bg-white p-6 rounded-xl shadow-2xl">
                     <div class="flex border-b border-gray-200 mb-6 flex-wrap">
                         <button onclick="window.app.setAdminTab('products')" class="px-4 py-2 font-semibold text-gray-600 transition ${
@@ -2188,7 +2222,7 @@
                             } Pending)
                         </button>
                     </div>
-                    
+
                     ${renderContent()}
                 </div>
             </div>
@@ -2276,14 +2310,14 @@
                     <input type="hidden" name="productId" value="${
                       product.id || ""
                     }">
-                    
+
                     <div>
                         <label class="block text-sm font-medium text-gray-700">Product Name</label>
                         <input type="text" name="name" value="${
                           product.name || ""
                         }" required class="mt-1 w-full p-3 border rounded-lg">
                     </div>
-                    
+
                     <div class="grid grid-cols-3 gap-4">
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Price (ETB)</label>
@@ -2304,14 +2338,14 @@
                             }" required class="mt-1 w-full p-3 border rounded-lg">
                         </div>
                     </div>
-                    
+
                     <div>
                         <label class="block text-sm font-medium text-gray-700">Category</label>
                         <select name="category" required class="mt-1 w-full p-3 border rounded-lg">
                             ${categoryOptions}
                         </select>
                     </div>
-                    
+
                     <div>
                         <label class="block text-sm font-medium text-gray-700">Image URL (Optional)</label>
                         <input type="url" name="image_url" value="${
@@ -2325,7 +2359,7 @@
                           product.description || ""
                         }</textarea>
                     </div>
-                    
+
                     <div class="flex justify-end space-x-3 pt-4">
                         <button type="button" onclick="window.app.closeModal()" class="px-4 py-2 bg-gray-200 text-gray-700 font-bold rounded-lg hover:bg-gray-300 transition">
                             Cancel
@@ -2364,10 +2398,10 @@
             <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-lg mx-4">
                 <h2 class="text-3xl font-bold text-emerald-700 mb-2">Write a Review</h2>
                 <h3 class="text-xl text-gray-600 mb-6 border-b pb-2">Product: ${productName}</h3>
-                
+
                 <form onsubmit="window.app.handleAddReview(event)" class="space-y-4">
                     <input type="hidden" name="productId" value="${productId}">
-                    
+
                     <div class="text-center">
                         <label class="block text-lg font-medium text-gray-700 mb-2">Your Rating</label>
                         ${renderRatingInput()}
@@ -2383,7 +2417,7 @@
                         <input type="url" name="mediaUrl" placeholder="Paste link to photo, video, or GIF here" class="mt-1 w-full p-3 border rounded-lg">
                         <p class="text-xs text-gray-500 mt-1">In a real application, this would be an upload button for local files (images/videos).</p>
                     </div>
-                    
+
                     <div class="flex justify-end space-x-3 pt-4">
                         <button type="button" onclick="window.app.closeModal()" class="px-4 py-2 bg-gray-200 text-gray-700 font-bold rounded-lg hover:bg-gray-300 transition">
                             Cancel
@@ -2411,7 +2445,7 @@
             <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-lg mx-4 text-center">
                 <h2 class="text-2xl font-bold text-emerald-700 mb-4">${title}</h2>
                 <div class="text-gray-600 mb-6 text-left">${body}</div>
-                
+
                 <div class="flex justify-center space-x-4">
                     <button onclick="window.app.closeModal()" class="px-4 py-2 bg-gray-200 text-gray-700 font-bold rounded-lg hover:bg-gray-300 transition">
                         ${isActionable ? "Cancel" : "Close"}
