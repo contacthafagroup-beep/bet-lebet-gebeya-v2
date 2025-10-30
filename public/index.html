@@ -316,7 +316,7 @@
         }
       };
 
-      // --- START OF UPDATED handleAuthSubmit ---
+      // --- START OF UPDATED handleAuthSubmit with EMAIL PLACEHOLDER ---
       const handleAuthSubmit = async (event) => {
         event.preventDefault();
         const form = event.target;
@@ -347,7 +347,20 @@
               "Registration successful! Welcome to Bet Le Bet.",
               "success"
             );
-          }
+
+            // *** SEND WELCOME EMAIL PLACEHOLDER ***
+            // In a real app with a backend, you'd trigger this automatically
+            // using Firebase Cloud Functions (functions.auth.user().onCreate()).
+            // Since we only have frontend, this comment marks where the trigger would originate.
+            // A common pattern is to write a flag to Firestore here, which a Cloud Function listens for.
+            console.log(
+              "Placeholder: Would trigger welcome email send for:",
+              userCredential.user.email
+            );
+            // Example hypothetical function call (won't work without backend):
+            // sendWelcomeEmail(userCredential.user.email);
+            // *** END PLACEHOLDER ***
+          } // End of register block
 
           closeModal();
           // onAuthStateChanged will handle updating the user data/role
@@ -355,22 +368,19 @@
           console.error("Auth error:", error);
           let message = "Authentication Failed. Please try again."; // Default message
 
-          // Check specifically for login errors
           if (type === "login") {
-            // Firebase often uses 'auth/invalid-credential' for BOTH 'user not found' and 'wrong password'
-            // to prevent guessing valid emails. We'll specifically check for it.
-            // 'auth/user-not-found' might appear in older setups or specific configurations.
-            if (
-              error.code === "auth/invalid-credential" ||
-              error.code === "auth/user-not-found"
-            ) {
-              // *** THIS IS THE NEW MESSAGE YOU WANTED ***
+            // *** ATTEMPTING SPECIFIC MESSAGES ***
+            // NOTE: Firebase might still use 'auth/invalid-credential' for both cases for security.
+            if (error.code === "auth/user-not-found") {
               message =
                 "Account not found with this email. Please register first.";
-              // You could even automatically switch the modal to register here if you wanted
-              // For example: openModal('register', { email: email });
+            } else if (
+              error.code === "auth/wrong-password" ||
+              error.code === "auth/invalid-credential"
+            ) {
+              message = "Invalid email or password."; // Covers wrong password and potentially 'user not found'
             } else {
-              // For any other login error (like network issues, etc.)
+              // For other unexpected login errors (network, etc.)
               message = `Login Failed: ${error.message.replace(
                 "Firebase: ",
                 ""
@@ -381,6 +391,9 @@
             if (error.code === "auth/email-already-in-use") {
               message =
                 "This email is already registered. Please sign in instead.";
+            } else if (error.code === "auth/weak-password") {
+              message =
+                "Password is too weak. Please choose a stronger password.";
             } else {
               message = `Registration Failed: ${error.message.replace(
                 "Firebase: ",
@@ -2205,11 +2218,11 @@
                             : "hover:text-emerald-700"
                         }">
                             <i class="fas fa-envelope mr-1"></i> Messages
-                             ${
-                               unreadMessagesCount > 0
-                                 ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white text-xs w-4 h-4 rounded-full flex items-center justify-center">${unreadMessagesCount}</span>`
-                                 : ""
-                             }
+                            ${
+                              unreadMessagesCount > 0
+                                ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white text-xs w-4 h-4 rounded-full flex items-center justify-center">${unreadMessagesCount}</span>`
+                                : ""
+                            }
                         </button>
                         <button onclick="window.app.setAdminTab('reviews')" class="px-4 py-2 font-semibold text-gray-600 transition ${
                           adminTab === "reviews"
