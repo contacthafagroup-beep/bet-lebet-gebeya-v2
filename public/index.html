@@ -106,6 +106,7 @@
 
     <script type="module">
       import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+      // --- 1. IMPORT sendPasswordResetEmail ---
       import {
         getAuth,
         signInAnonymously,
@@ -114,6 +115,8 @@
         createUserWithEmailAndPassword,
         signInWithEmailAndPassword,
         signInWithCustomToken,
+        fetchSignInMethodsForEmail,
+        sendPasswordResetEmail,
       } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
       import {
         getFirestore,
@@ -129,7 +132,7 @@
         getDocs,
         serverTimestamp,
         setLogLevel,
-        where, // MODIFIED: Added 'where' for querying
+        where,
       } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
       // Set logging level for detailed Firebase console output
@@ -146,7 +149,7 @@
         products: [], // Product list
         cartItems: [], // Cart item list
         isModalOpen: false,
-        modalContent: { type: "login", data: null }, // type: 'login' | 'register' | 'product_form' | 'message' | 'review_form'
+        modalContent: { type: "login", data: null }, // type: 'login' | 'register' | 'product_form' | 'message' | 'review_form' | 'forgot_password'
         adminTab: "products", // 'products' | 'orders' | 'users' | 'messages' | 'reviews'
         allOrders: [], // Admin/Profile view of all orders
         allUsers: [], // Admin view of all users
@@ -316,29 +319,57 @@
         }
       };
 
-      // --- START OF UPDATED handleAuthSubmit with EMAIL PLACEHOLDER ---
+      // --- 3. THIS ENTIRE FUNCTION IS REPLACED with 'forgot_password' logic ---
       const handleAuthSubmit = async (event) => {
         event.preventDefault();
         const form = event.target;
         const type = form.dataset.type;
         const email = form.email.value;
-        const password = form.password.value;
+        const password = form.password ? form.password.value : null; // Password might not exist on reset form
         const auth = state.auth;
 
-        if (!auth || !email || !password) return;
+        if (!auth || !email) return;
 
-        try {
-          let userCredential;
-          if (type === "login") {
-            userCredential = await signInWithEmailAndPassword(
-              auth,
-              email,
-              password
-            );
-            showToast("Welcome back!", "success");
-          } else {
-            // register
-            userCredential = await createUserWithEmailAndPassword(
+        // --- LOGIN LOGIC ---
+        if (type === "login") {
+          if (!password) return showToast("Please enter a password.", "error");
+          try {
+            // 1. Check if the email is registered *first*.
+            const methods = await fetchSignInMethodsForEmail(auth, email);
+
+            if (methods.length === 0) {
+              // 2. Email is NOT registered. Show your "not registered" message.
+              showToast(
+                "This email is not registered, please register first.",
+                "error"
+              );
+            } else {
+              // 3. Email IS registered. Now, try to sign in.
+              try {
+                await signInWithEmailAndPassword(auth, email, password);
+                showToast("Welcome back!", "success");
+                closeModal();
+              } catch (loginError) {
+                // 4. Sign-in failed. Since we know the email exists, it MUST be a wrong password.
+                console.error("Login Error (after email check):", loginError);
+                showToast("Invalid email or password.", "error"); // Your message for this case
+              }
+            }
+          } catch (error) {
+            // This outer catch handles errors from fetchSignInMethodsForEmail (e.g., "auth/invalid-email")
+            console.error("Auth check error:", error);
+            let message = error.message.replace("Firebase: ", "");
+            if (error.code === "auth/invalid-email") {
+              message = "Please enter a valid email address.";
+            }
+            showToast(`Error: ${message}`, "error");
+          }
+
+          // --- REGISTRATION LOGIC ---
+        } else if (type === "register") {
+          if (!password) return showToast("Please enter a password.", "error");
+          try {
+            const userCredential = await createUserWithEmailAndPassword(
               auth,
               email,
               password
@@ -349,45 +380,16 @@
             );
 
             // *** SEND WELCOME EMAIL PLACEHOLDER ***
-            // In a real app with a backend, you'd trigger this automatically
-            // using Firebase Cloud Functions (functions.auth.user().onCreate()).
-            // Since we only have frontend, this comment marks where the trigger would originate.
-            // A common pattern is to write a flag to Firestore here, which a Cloud Function listens for.
             console.log(
               "Placeholder: Would trigger welcome email send for:",
               userCredential.user.email
             );
-            // Example hypothetical function call (won't work without backend):
-            // sendWelcomeEmail(userCredential.user.email);
             // *** END PLACEHOLDER ***
-          } // End of register block
 
-          closeModal();
-          // onAuthStateChanged will handle updating the user data/role
-        } catch (error) {
-          console.error("Auth error:", error);
-          let message = "Authentication Failed. Please try again."; // Default message
-
-          if (type === "login") {
-            // *** ATTEMPTING SPECIFIC MESSAGES ***
-            // NOTE: Firebase might still use 'auth/invalid-credential' for both cases for security.
-            if (error.code === "auth/user-not-found") {
-              message =
-                "Account not found with this email. Please register first.";
-            } else if (
-              error.code === "auth/wrong-password" ||
-              error.code === "auth/invalid-credential"
-            ) {
-              message = "Invalid email or password."; // Covers wrong password and potentially 'user not found'
-            } else {
-              // For other unexpected login errors (network, etc.)
-              message = `Login Failed: ${error.message.replace(
-                "Firebase: ",
-                ""
-              )}`;
-            }
-          } else {
-            // Handle registration errors (type === 'register')
+            closeModal();
+          } catch (error) {
+            console.error("Registration error:", error);
+            let message = "Registration Failed. Please try again.";
             if (error.code === "auth/email-already-in-use") {
               message =
                 "This email is already registered. Please sign in instead.";
@@ -400,11 +402,36 @@
                 ""
               )}`;
             }
+            showToast(message, "error");
           }
-          showToast(message, "error"); // Show the specific error message
+
+          // --- NEW: FORGOT PASSWORD LOGIC ---
+        } else if (type === "forgot_password") {
+          try {
+            await sendPasswordResetEmail(auth, email);
+            showToast(
+              "Password reset link sent! Check your inbox (and spam folder).",
+              "success"
+            );
+            closeModal();
+          } catch (error) {
+            console.error("Password reset error:", error);
+            if (
+              error.code === "auth/user-not-found" ||
+              error.code === "auth/invalid-email"
+            ) {
+              // Even if we disabled enumeration protection, it's safer to just say the email was sent
+              // But since you want specific, we can try this:
+              showToast("This email is not registered.", "error");
+            } else {
+              showToast(
+                `Error: ${error.message.replace("Firebase: ", "")}`,
+                "error"
+              );
+            }
+          }
         }
       };
-      // --- END OF UPDATED handleAuthSubmit ---
 
       // --- Cart Logic ---
 
@@ -1315,7 +1342,7 @@
       const renderAboutPage = () => `
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
             <h1 class="text-5xl font-extrabold text-emerald-700 text-center">Our Mission: Bringing Gebeya Home</h1>
-
+            
             <div class="bg-white p-8 rounded-xl shadow-2xl border-t-4 border-amber-400">
                 <h2 class="text-3xl font-bold text-gray-800 mb-4 flex items-center"><i class="fas fa-seedling text-emerald-500 mr-3"></i>Farm-to-Door Philosophy</h2>
                 <p class="text-lg text-gray-600 leading-relaxed">
@@ -1337,7 +1364,7 @@
                     </p>
                 </div>
             </div>
-
+            
             <div class="text-center pt-8 border-t">
                 <h2 class="text-3xl font-bold text-emerald-800 mb-4">Ready to Taste the Difference?</h2>
                 <button onclick="window.app.navigate('Category', { category: 'All' })" class="mt-4 bg-emerald-600 text-white font-bold py-3 px-8 rounded-full text-lg hover:bg-emerald-700 shadow-lg transition">
@@ -1350,7 +1377,7 @@
       const renderContactPage = () => `
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <h1 class="text-5xl font-extrabold text-emerald-700 text-center mb-12">Get In Touch</h1>
-
+            
             <div class="grid md:grid-cols-2 gap-10">
                 <div class="bg-white p-8 rounded-xl shadow-2xl space-y-6">
                     <h2 class="text-3xl font-bold text-gray-800 mb-4">Contact Information</h2>
@@ -1384,7 +1411,7 @@
                         </div>
                     </div>
                 </div>
-
+                
                 <div class="bg-gray-50 p-8 rounded-xl shadow-xl">
                     <h2 class="text-3xl font-bold text-emerald-700 mb-4">Send Us a Message</h2>
                     <form onsubmit="window.app.handleContactSubmit(event)" class="space-y-4">
@@ -1465,7 +1492,7 @@
         return `
             <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
                 <h1 class="text-4xl font-extrabold text-emerald-700 mb-8">Your Shopping Basket</h1>
-
+                
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-lg">
                         ${
@@ -1480,7 +1507,7 @@
                           `
                         }
                     </div>
-
+                    
                     <div class="lg:col-span-1 bg-gray-50 p-6 rounded-xl shadow-lg h-fit sticky top-24">
                         <h2 class="text-2xl font-bold text-emerald-800 mb-4 border-b pb-2">Order Summary</h2>
                         <div class="space-y-3">
@@ -1491,14 +1518,14 @@
                               totalDeliveryFee
                             )}</span></div>
                             <div class="flex justify-between pt-3 border-t-2 border-amber-400">
-                                <span class="text-xl font-bold text-gray-900">Total:</span>
+                                <span class="text-xl font-bold text-gray-900">Total:</span> 
                                 <span class="text-xl font-bold text-emerald-700">${formatPrice(
                                   total
                                 )}</span>
                             </div>
                         </div>
-
-                        <button
+                        
+                        <button 
                             onclick="${
                               cartItems.length > 0
                                 ? "window.app.navigate('Checkout')"
@@ -1550,18 +1577,18 @@
         return `
             <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
                 <h1 class="text-4xl font-extrabold text-emerald-700 mb-8">Checkout</h1>
-
+                
                 <form onsubmit="window.app.handlePlaceOrder(event)" class="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     <div class="lg:col-span-2 bg-white p-8 rounded-xl shadow-lg space-y-6">
                         <h2 class="text-2xl font-bold text-gray-800 border-b pb-3 mb-4">Delivery Details</h2>
-
+                        
                         <div>
                             <label for="email" class="block text-sm font-medium text-gray-700">Email Address</label>
                             <input type="email" id="email" name="email" value="${
                               user.email || ""
                             }" required readonly class="mt-1 w-full p-3 border border-gray-300 rounded-lg bg-gray-100 cursor-not-allowed">
                         </div>
-
+                        
                         <div>
                             <label for="phone" class="block text-sm font-medium text-gray-700">Phone Number (Required)</label>
                             <input type="tel" id="phone" name="phone" value="${
@@ -1576,14 +1603,14 @@
                             }</textarea>
                             <p class="text-xs text-gray-500 mt-1">Hossana City, Sub-City/Kebele, House Number/Landmark.</p>
                         </div>
-
+                        
                         <h2 class="text-2xl font-bold text-gray-800 border-b pb-3 mb-4 pt-4">Payment Method (COD Only)</h2>
                         <div class="flex items-center bg-emerald-50 p-4 rounded-lg border border-emerald-300">
                             <input type="radio" id="cod" name="payment_method" value="COD" checked class="h-4 w-4 text-emerald-600 border-gray-300 focus:ring-emerald-500">
                             <label for="cod" class="ml-3 text-lg font-medium text-gray-700">Cash on Delivery (Pay when we arrive)</label>
                         </div>
                     </div>
-
+                    
                     <div class="lg:col-span-1 bg-gray-50 p-6 rounded-xl shadow-lg h-fit sticky top-24">
                         <h2 class="text-2xl font-bold text-amber-500 mb-4 border-b pb-2">Your Order</h2>
                         <div class="space-y-3">
@@ -1592,13 +1619,13 @@
                               totalDeliveryFee
                             )}</span></div>
                             <div class="flex justify-between pt-3 border-t-2 border-emerald-700">
-                                <span class="text-2xl font-bold text-gray-900">Final Total:</span>
+                                <span class="text-2xl font-bold text-gray-900">Final Total:</span> 
                                 <span class="text-2xl font-bold text-amber-500">${formatPrice(
                                   total
                                 )}</span>
                             </div>
                         </div>
-
+                        
                         <button type="submit" class="mt-6 w-full py-3 rounded-lg text-white text-lg font-bold transition shadow-lg bg-emerald-700 hover:bg-emerald-600">
                             <i class="fas fa-truck mr-2"></i> Place Order (COD)
                         </button>
@@ -1670,7 +1697,7 @@
                     <p class="text-sm text-gray-600">Shipping to: ${
                       order.shippingAddress
                     }</p>
-
+                    
                     <button onclick="window.app.openModal('order_detail', ${JSON.stringify(
                       order.items
                     ).replace(
@@ -1737,7 +1764,7 @@
         return `
             <div class="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
                 <h1 class="text-4xl font-extrabold text-emerald-700 text-center mb-8">My Profile</h1>
-
+                
                 <div class="bg-white p-8 rounded-xl shadow-2xl space-y-6">
                     <div class="text-center">
                         <i class="fas fa-user-circle text-6xl text-amber-500 mb-3"></i>
@@ -1750,7 +1777,7 @@
                             : "bg-emerald-100 text-emerald-600"
                         }">${user.role.toUpperCase()}</span>
                     </div>
-
+                    
                     <div class="space-y-4 border-t pt-4">
                         <div class="flex justify-between items-center py-2 border-b">
                             <span class="font-medium text-gray-600">User ID</span>
@@ -1771,7 +1798,7 @@
                             }</span>
                         </div>
                     </div>
-
+                    
                     <div class="flex justify-between pt-4 border-t">
                         <button onclick="window.app.navigate('OrderTracking')" class="bg-amber-400 text-emerald-900 font-bold py-2 px-6 rounded-lg hover:bg-amber-300 transition shadow-md">
                             <i class="fas fa-receipt mr-2"></i> View Orders
@@ -1817,7 +1844,7 @@
                     </td>
                     <td class="px-6 py-4 space-x-2 whitespace-nowrap">
                         <button onclick="window.app.openModal('message', {
-                            title: 'Full Review from ${r.userEmail}',
+                            title: 'Full Review from ${r.userEmail}', 
                             body: \`Rating: ${r.rating}/5<br>Comment: ${
               r.comment
             }<br>${
@@ -1898,7 +1925,7 @@
                     </td>
                     <td class="px-6 py-4 space-x-2 whitespace-nowrap">
                         <button onclick="window.app.openModal('message', {
-                            title: 'Customer Message from ${m.name}',
+                            title: 'Customer Message from ${m.name}', 
                             body: \`${fullMessageBody}\`,
                             confirmAction: false
                         })" class="text-blue-600 hover:text-blue-800"><i class="fas fa-eye"></i> View</button>
@@ -2086,7 +2113,7 @@
                             body: '${fullOrderBody}',
                             confirmAction: false
                         })" class="text-blue-600 hover:text-blue-800"><i class="fas fa-eye"></i></button>
-
+                        
                         <select onchange="window.app.updateOrderStatus('${
                           order.id
                         }', this.value)" class="ml-2 border rounded p-1 text-sm">
@@ -2134,7 +2161,7 @@
                       8
                     )}...</td>
                     <td class="px-6 py-4">${u.email}</td>
-                    <td class="px-6 py-4">${u.role}</td>
+                    <td classx="px-6 py-4">${u.role}</td>
                     <td class="px-6 py-4">${u.phone || "N/A"}</td>
                     <td class="px-6 py-4">${u.address ? "Yes" : "No"}</td>
                 </tr>
@@ -2182,7 +2209,7 @@
         return `
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <h1 class="text-4xl font-extrabold text-emerald-700 mb-8">Admin Dashboard</h1>
-
+                
                 <div class="bg-white p-6 rounded-xl shadow-2xl">
                     <div class="flex border-b border-gray-200 mb-6 flex-wrap">
                         <button onclick="window.app.setAdminTab('products')" class="px-4 py-2 font-semibold text-gray-600 transition ${
@@ -2218,11 +2245,11 @@
                             : "hover:text-emerald-700"
                         }">
                             <i class="fas fa-envelope mr-1"></i> Messages
-                            ${
-                              unreadMessagesCount > 0
-                                ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white text-xs w-4 h-4 rounded-full flex items-center justify-center">${unreadMessagesCount}</span>`
-                                : ""
-                            }
+                             ${
+                               unreadMessagesCount > 0
+                                 ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white text-xs w-4 h-4 rounded-full flex items-center justify-center">${unreadMessagesCount}</span>`
+                                 : ""
+                             }
                         </button>
                         <button onclick="window.app.setAdminTab('reviews')" class="px-4 py-2 font-semibold text-gray-600 transition ${
                           adminTab === "reviews"
@@ -2235,7 +2262,7 @@
                             } Pending)
                         </button>
                     </div>
-
+                    
                     ${renderContent()}
                 </div>
             </div>
@@ -2244,14 +2271,35 @@
 
       // --- Modal Rendering Functions ---
 
+      // --- 2. THIS FUNCTION IS UPDATED ---
       const renderAuthModal = () => {
-        const { type, message } = state.modalContent.data || {};
-        const isLogin = type === "login" || state.modalContent.type === "login";
-        const title = isLogin ? "Sign In" : "Create Account";
-        const switchText = isLogin
-          ? "Don't have an account? Register"
-          : "Already have an account? Sign In";
-        const switchType = isLogin ? "register" : "login";
+        const type = state.modalContent.type;
+        const { message } = state.modalContent.data || {};
+
+        let title, switchText, switchType, formType;
+
+        if (type === "login") {
+          title = "Sign In";
+          switchText = "Don't have an account? Register";
+          switchType = "register";
+          formType = "login";
+        } else if (type === "register") {
+          title = "Create Account";
+          switchText = "Already have an account? Sign In";
+          switchType = "login";
+          formType = "register";
+        } else if (type === "forgot_password") {
+          title = "Reset Password";
+          switchText = "Back to Login";
+          switchType = "login";
+          formType = "forgot_password";
+        } else {
+          // Fallback, though we shouldn't get here
+          title = "Sign In";
+          switchText = "Don't have an account? Register";
+          switchType = "register";
+          formType = "login";
+        }
 
         return `
             <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-md mx-4">
@@ -2261,21 +2309,43 @@
                     ? `<div class="bg-yellow-100 text-yellow-800 p-3 rounded-lg mb-4 text-sm">${message}</div>`
                     : ""
                 }
-                <form onsubmit="window.app.handleAuthSubmit(event)" data-type="${
-                  isLogin ? "login" : "register"
-                }" class="space-y-4">
+                
+                <form onsubmit="window.app.handleAuthSubmit(event)" data-type="${formType}" class="space-y-4">
                     <div>
                         <label for="auth-email" class="block text-sm font-medium text-gray-700">Email</label>
                         <input type="email" id="auth-email" name="email" required class="mt-1 w-full p-3 border border-gray-300 rounded-lg focus:ring-amber-500 focus:border-amber-500" placeholder="user@example.com">
                     </div>
+                    
+                    ${
+                      type !== "forgot_password"
+                        ? `
                     <div>
                         <label for="auth-password" class="block text-sm font-medium text-gray-700">Password</label>
                         <input type="password" id="auth-password" name="password" required class="mt-1 w-full p-3 border border-gray-300 rounded-lg focus:ring-amber-500 focus:border-amber-500" placeholder="••••••••">
                     </div>
+                    `
+                        : ""
+                    }
+
+                    ${
+                      type === "login"
+                        ? `
+                    <div class="text-right">
+                        <button type="button" onclick="window.app.openModal('forgot_password')" class="text-sm text-emerald-600 hover:text-amber-500 transition hover:underline">
+                            Forgot Password?
+                        </button>
+                    </div>
+                    `
+                        : ""
+                    }
+                    
                     <button type="submit" class="w-full bg-amber-500 text-white font-bold py-3 rounded-lg hover:bg-amber-600 transition shadow-lg">
-                        ${title}
+                        ${
+                          type === "forgot_password" ? "Send Reset Link" : title
+                        }
                     </button>
                 </form>
+                
                 <button onclick="window.app.openModal('${switchType}')" class="mt-4 w-full text-sm text-emerald-600 hover:text-amber-500 transition">
                     ${switchText}
                 </button>
@@ -2323,14 +2393,14 @@
                     <input type="hidden" name="productId" value="${
                       product.id || ""
                     }">
-
+                    
                     <div>
                         <label class="block text-sm font-medium text-gray-700">Product Name</label>
                         <input type="text" name="name" value="${
                           product.name || ""
                         }" required class="mt-1 w-full p-3 border rounded-lg">
                     </div>
-
+                    
                     <div class="grid grid-cols-3 gap-4">
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Price (ETB)</label>
@@ -2351,14 +2421,14 @@
                             }" required class="mt-1 w-full p-3 border rounded-lg">
                         </div>
                     </div>
-
+                    
                     <div>
                         <label class="block text-sm font-medium text-gray-700">Category</label>
                         <select name="category" required class="mt-1 w-full p-3 border rounded-lg">
                             ${categoryOptions}
                         </select>
                     </div>
-
+                    
                     <div>
                         <label class="block text-sm font-medium text-gray-700">Image URL (Optional)</label>
                         <input type="url" name="image_url" value="${
@@ -2372,7 +2442,7 @@
                           product.description || ""
                         }</textarea>
                     </div>
-
+                    
                     <div class="flex justify-end space-x-3 pt-4">
                         <button type="button" onclick="window.app.closeModal()" class="px-4 py-2 bg-gray-200 text-gray-700 font-bold rounded-lg hover:bg-gray-300 transition">
                             Cancel
@@ -2411,10 +2481,10 @@
             <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-lg mx-4">
                 <h2 class="text-3xl font-bold text-emerald-700 mb-2">Write a Review</h2>
                 <h3 class="text-xl text-gray-600 mb-6 border-b pb-2">Product: ${productName}</h3>
-
+                
                 <form onsubmit="window.app.handleAddReview(event)" class="space-y-4">
                     <input type="hidden" name="productId" value="${productId}">
-
+                    
                     <div class="text-center">
                         <label class="block text-lg font-medium text-gray-700 mb-2">Your Rating</label>
                         ${renderRatingInput()}
@@ -2430,7 +2500,7 @@
                         <input type="url" name="mediaUrl" placeholder="Paste link to photo, video, or GIF here" class="mt-1 w-full p-3 border rounded-lg">
                         <p class="text-xs text-gray-500 mt-1">In a real application, this would be an upload button for local files (images/videos).</p>
                     </div>
-
+                    
                     <div class="flex justify-end space-x-3 pt-4">
                         <button type="button" onclick="window.app.closeModal()" class="px-4 py-2 bg-gray-200 text-gray-700 font-bold rounded-lg hover:bg-gray-300 transition">
                             Cancel
@@ -2458,7 +2528,7 @@
             <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-lg mx-4 text-center">
                 <h2 class="text-2xl font-bold text-emerald-700 mb-4">${title}</h2>
                 <div class="text-gray-600 mb-6 text-left">${body}</div>
-
+                
                 <div class="flex justify-center space-x-4">
                     <button onclick="window.app.closeModal()" class="px-4 py-2 bg-gray-200 text-gray-700 font-bold rounded-lg hover:bg-gray-300 transition">
                         ${isActionable ? "Cancel" : "Close"}
@@ -2509,6 +2579,7 @@
         switch (state.modalContent.type) {
           case "login":
           case "register":
+          case "forgot_password": // --- NEW ---
             modalContentHtml = renderAuthModal();
             break;
           case "product_form":
