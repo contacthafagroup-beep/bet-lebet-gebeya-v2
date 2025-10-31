@@ -106,7 +106,6 @@
 
     <script type="module">
       import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-      // --- 1. IMPORT sendPasswordResetEmail ---
       import {
         getAuth,
         signInAnonymously,
@@ -319,7 +318,6 @@
         }
       };
 
-      // --- 3. THIS ENTIRE FUNCTION IS REPLACED with 'forgot_password' logic ---
       const handleAuthSubmit = async (event) => {
         event.preventDefault();
         const form = event.target;
@@ -420,8 +418,7 @@
               error.code === "auth/user-not-found" ||
               error.code === "auth/invalid-email"
             ) {
-              // Even if we disabled enumeration protection, it's safer to just say the email was sent
-              // But since you want specific, we can try this:
+              // We can be specific here if Email Enum Protection is off.
               showToast("This email is not registered.", "error");
             } else {
               showToast(
@@ -576,9 +573,6 @@
             orderData
           );
 
-          // MODIFIED: REMOVED the second write to the user-specific collection
-          // This was causing the permissions error on update.
-
           // 3. Clear the user's cart
           await setDoc(getCartRef(), { items: [] });
 
@@ -593,6 +587,14 @@
               });
             }
           }
+
+          // --- FIX: UPDATE USER PROFILE ON SUCCESSFUL ORDER ---
+          const userRef = doc(state.db, USERS_COLLECTION_PATH, state.user.id);
+          await updateDoc(userRef, {
+            address: address,
+            phone: phone,
+          });
+          // --- END FIX ---
 
           showToast("Order Placed Successfully! Thank you.", "success");
           navigate("OrderTracking");
@@ -827,7 +829,6 @@
           (sum, item) => sum + item.quantity,
           0
         );
-        // ... (Header HTML remains the same, using window.app.navigate)
         return `
             <header class="sticky top-0 z-50 bg-white shadow-lg">
                 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-between items-center h-16">
@@ -874,7 +875,6 @@
       };
 
       const renderFooter = () => {
-        // Footer implementation remains the same
         const renderCollapsibleContactList = (title, icon, items, type) => {
           const getHref = (item) => {
             if (type === "email") return `mailto:${item}`;
@@ -995,7 +995,6 @@
       };
 
       const renderProductCard = (product) => {
-        // ... (Product Card HTML remains the same)
         return `
             <div class="bg-white rounded-xl shadow-lg hover:shadow-2xl transition duration-300 overflow-hidden border border-gray-100 flex flex-col group">
                 <button onclick="window.app.navigate('ProductDetail', { productId: '${
@@ -1045,7 +1044,6 @@
       // --- Page Render Functions ---
 
       const renderHomePage = () => {
-        // ... (Homepage HTML remains the same)
         const { products } = state;
         const featuredProducts = products.slice(0, 8);
         const categories = [
@@ -1113,7 +1111,6 @@
       };
 
       const renderCategoryPage = () => {
-        // ... (Category Page HTML remains the same)
         const { products, pageParams, searchTerm, priceRange } = state;
         const selectedCategory = pageParams?.category || "All";
         const categories = [
@@ -1151,7 +1148,7 @@
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <h1 class="text-4xl font-extrabold text-emerald-700 mb-8">${selectedCategory} Products</h1>
                 <div class="flex flex-col lg:flex-row gap-8">
-                    <div class="w-full lg:w-1/4 bg-white p-6 rounded-xl shadow-lg h-fit sticky top-24">
+                    <div class="w-full lg:w-1/4 bg-white p-6 rounded-xl shadow-lg h-fit lg:sticky lg:top-24">
                         <h3 class="text-xl font-bold text-emerald-800 mb-4 border-b pb-2">Filter Options</h3>
                         <div class="mb-6">
                             <label class="block text-sm font-medium text-gray-700 mb-1">Search</label>
@@ -1190,7 +1187,6 @@
       };
 
       const renderProductDetailPage = () => {
-        // ... (Product Detail HTML remains the same)
         const { products, allReviews, pageParams, user } = state;
         const product = products.find((p) => p.id === pageParams.productId);
 
@@ -1208,16 +1204,23 @@
           (r) => r.productId === product.id && r.isApproved
         );
         const reviewCount = productReviews.length;
+
+        // --- FIX: Default averageRating to 0 (number) ---
         const averageRating =
           reviewCount > 0
-            ? (
-                productReviews.reduce((sum, r) => sum + r.rating, 0) /
-                reviewCount
-              ).toFixed(1)
-            : "N/A";
+            ? productReviews.reduce((sum, r) => sum + r.rating, 0) / reviewCount
+            : 0; // Default to the number 0
 
+        // --- FIX: Update renderStars to handle 0 ---
         const renderStars = (rating) => {
           let starsHtml = "";
+          if (rating === 0) {
+            for (let i = 1; i <= 5; i++) {
+              starsHtml += `<i class="far fa-star text-amber-400"></i>`; // Show 5 empty stars
+            }
+            return starsHtml;
+          }
+
           for (let i = 1; i <= 5; i++) {
             if (i <= rating) {
               starsHtml += `<i class="fas fa-star text-amber-500"></i>`;
@@ -1271,12 +1274,20 @@
                             <p class="text-4xl font-black text-amber-500 mb-4">${formatPrice(
                               product.price
                             )}</p>
+                            
                             <div class="flex items-center space-x-2 mb-6 text-sm">
-                                <span class="text-amber-400">${renderStars(
+                                <span class="text-amber-500">${renderStars(
                                   averageRating
                                 )}</span>
-                                <span class="text-gray-500">| (${averageRating}/5) ${reviewCount} Reviews</span>
+                                ${
+                                  reviewCount > 0
+                                    ? `<span class="text-gray-500">| (${averageRating.toFixed(
+                                        1
+                                      )}/5) ${reviewCount} Reviews</span>`
+                                    : `<span class="text-gray-500">| (0 Reviews)</span>`
+                                }
                             </div>
+                            
                             <p class="text-gray-700 leading-relaxed mb-6">${
                               product.description
                             }</p>
@@ -1438,7 +1449,6 @@
 
       const renderCartPage = () => {
         const { cartItems } = state;
-        // MODIFIED: Calculate totals based on per-item delivery fees
         const subtotal = cartItems.reduce(
           (sum, item) => sum + item.price * item.quantity,
           0
@@ -1449,45 +1459,60 @@
         );
         const total = subtotal + totalDeliveryFee;
 
-        const cartListHtml = cartItems
-          .map(
-            (item) => `
-            <div class="flex items-center py-4 border-b last:border-b-0">
+        // --- FIX: THIS IS THE NEW, MOBILE-FRIENDLY LAYOUT ---
+        const cartListHtml =
+          cartItems.length > 0
+            ? cartItems
+                .map(
+                  (item) => `
+            <div class="py-4 border-b last:border-b-0">
+              <div class="flex items-center gap-4">
                 <img src="${item.image_url}" alt="${
-              item.name
-            }" class="w-20 h-20 object-cover rounded-lg mr-4" onError="this.onerror=null;this.src='https://placehold.co/80x80/CCCCCC/333333?text=Img';">
-                <div class="flex-grow">
-                    <h3 class="font-bold text-gray-800">${item.name}</h3>
-                    <p class="text-amber-500 font-semibold">${formatPrice(
-                      item.price
-                    )}</p>
-                    <p class="text-xs text-gray-500">Delivery: ${formatPrice(
-                      item.delivery_fee || 0
-                    )}</p>
+                    item.name
+                  }" class="w-20 h-20 object-cover rounded-lg flex-shrink-0" onError="this.onerror=null;this.src='https://placehold.co/80x80/CCCCCC/333333?text=Img';">
+                <div class="flex-grow min-w-0"> <h3 class="font-bold text-gray-800 truncate" title="${
+                  item.name
+                }">${item.name}</h3>
+                  <p class="text-amber-500 font-semibold">${formatPrice(
+                    item.price
+                  )}</p>
+                  <p class="text-xs text-gray-500">Delivery: ${formatPrice(
+                    item.delivery_fee || 0
+                  )}</p>
                 </div>
-                <div class="flex items-center space-x-3 mx-4">
-                    <button onclick="window.app.updateCartItem('${item.id}', ${
-              item.quantity - 1
-            })" class="w-8 h-8 rounded-full bg-gray-200 hover:bg-gray-300"><i class="fas fa-minus text-sm"></i></button>
-                    <span class="font-semibold w-6 text-center">${
-                      item.quantity
-                    }</span>
-                    <button onclick="window.app.updateCartItem('${item.id}', ${
-              item.quantity + 1
-            })" class="w-8 h-8 rounded-full bg-gray-200 hover:bg-gray-300"><i class="fas fa-plus text-sm"></i></button>
+                <div class="font-bold text-emerald-700 w-20 text-right flex-shrink-0">
+                  ${formatPrice(item.price * item.quantity)}
                 </div>
-                <div class="font-bold text-emerald-700 w-20 text-right">
-                    ${formatPrice(item.price * item.quantity)}
+              </div>
+              <div class="flex items-center justify-end gap-6 mt-3">
+                <div class="flex items-center space-x-3">
+                  <button onclick="window.app.updateCartItem('${item.id}', ${
+                    item.quantity - 1
+                  })" class="w-8 h-8 rounded-full bg-gray-200 hover:bg-gray-300 flex items-center justify-center"><i class="fas fa-minus text-sm"></i></button>
+                  <span class="font-semibold w-6 text-center">${
+                    item.quantity
+                  }</span>
+                  <button onclick="window.app.updateCartItem('${item.id}', ${
+                    item.quantity + 1
+                  })" class="w-8 h-8 rounded-full bg-gray-200 hover:bg-gray-300 flex items-center justify-center"><i class="fas fa-plus text-sm"></i></button>
                 </div>
                 <button onclick="window.app.removeFromCart('${
                   item.id
-                }')" class="ml-4 text-red-500 hover:text-red-700 transition">
-                    <i class="fas fa-trash-alt"></i>
+                }')" class="text-red-500 hover:text-red-700 transition text-sm font-medium">
+                  <i class="fas fa-trash-alt mr-1"></i> Remove
                 </button>
+              </div>
             </div>
           `
-          )
-          .join("");
+                )
+                .join("")
+            : `
+            <div class="text-center p-10 text-gray-500">
+                <i class="fas fa-shopping-basket text-5xl mb-4 text-amber-400"></i>
+                <p class="text-xl font-semibold">Your cart is empty.</p>
+                <button onclick="window.app.navigate('Category', { category: 'All' })" class="mt-4 text-emerald-700 hover:text-amber-500 font-semibold">Start Shopping</button>
+            </div>
+          `;
 
         return `
             <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1495,20 +1520,10 @@
                 
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-lg">
-                        ${
-                          cartItems.length > 0
-                            ? cartListHtml
-                            : `
-                            <div class="text-center p-10 text-gray-500">
-                                <i class="fas fa-shopping-basket text-5xl mb-4 text-amber-400"></i>
-                                <p class="text-xl font-semibold">Your cart is empty.</p>
-                                <button onclick="window.app.navigate('Category', { category: 'All' })" class="mt-4 text-emerald-700 hover:text-amber-500 font-semibold">Start Shopping</button>
-                            </div>
-                          `
-                        }
+                        ${cartListHtml}
                     </div>
                     
-                    <div class="lg:col-span-1 bg-gray-50 p-6 rounded-xl shadow-lg h-fit sticky top-24">
+                    <div class="lg:col-span-1 bg-gray-50 p-6 rounded-xl shadow-lg h-fit lg:sticky lg:top-24">
                         <h2 class="text-2xl font-bold text-emerald-800 mb-4 border-b pb-2">Order Summary</h2>
                         <div class="space-y-3">
                             <div class="flex justify-between text-gray-600"><span>Subtotal:</span> <span>${formatPrice(
@@ -1552,7 +1567,6 @@
           return renderRequiresSignIn("Checkout");
         if (cartItems.length === 0) return renderEmptyCheckout();
 
-        // MODIFIED: Calculate totals based on per-item delivery fees
         const subtotal = cartItems.reduce(
           (sum, item) => sum + item.price * item.quantity,
           0
@@ -1768,7 +1782,7 @@
                 <div class="bg-white p-8 rounded-xl shadow-2xl space-y-6">
                     <div class="text-center">
                         <i class="fas fa-user-circle text-6xl text-amber-500 mb-3"></i>
-                        <h2 class="text-2xl font-bold text-gray-800">${
+                        <h2 class="text-2xl font-bold text-gray-800 break-all">${
                           user.email
                         }</h2>
                         <span class="text-sm font-semibold px-3 py-1 rounded-full ${
@@ -2161,7 +2175,7 @@
                       8
                     )}...</td>
                     <td class="px-6 py-4">${u.email}</td>
-                    <td classx="px-6 py-4">${u.role}</td>
+                    <td class="px-6 py-4">${u.role}</td>
                     <td class="px-6 py-4">${u.phone || "N/A"}</td>
                     <td class="px-6 py-4">${u.address ? "Yes" : "No"}</td>
                 </tr>
@@ -2176,7 +2190,7 @@
                             <tr>
                                 <th scope="col" class="px-6 py-4">User ID</th>
                                 <th scope="col" class="px-6 py-4">Email</th>
-                                <th scope="col" class="px-6 py-4">Role</th>
+                                <th scope="col" class_name="px-6 py-4">Role</th>
                                 <th scope="col" class="px-6 py-4">Phone</th>
                                 <th scope="col" class="px-6 py-4">Has Address</th>
                             </tr>
@@ -2271,7 +2285,6 @@
 
       // --- Modal Rendering Functions ---
 
-      // --- 2. THIS FUNCTION IS UPDATED ---
       const renderAuthModal = () => {
         const type = state.modalContent.type;
         const { message } = state.modalContent.data || {};
@@ -2294,7 +2307,7 @@
           switchType = "login";
           formType = "forgot_password";
         } else {
-          // Fallback, though we shouldn't get here
+          // Fallback
           title = "Sign In";
           switchText = "Don't have an account? Register";
           switchType = "register";
@@ -2683,13 +2696,19 @@
             input.addEventListener("change", () => {
               const stars = input.closest(".flex").querySelectorAll(".fa-star");
               stars.forEach((star) =>
-                star.classList.remove("text-amber-400", "fas", "far")
+                star.classList.remove(
+                  "text-amber-400",
+                  "fas",
+                  "far",
+                  "text-gray-300"
+                )
               );
+              // This logic assumes the stars are in order 5, 4, 3, 2, 1 in the HTML
               for (let i = 0; i < input.value; i++) {
-                stars[i].classList.add("fas", "text-amber-400");
+                stars[4 - i].classList.add("fas", "text-amber-400");
               }
-              for (let i = input.value; i < 5; i++) {
-                stars[i].classList.add("far", "text-gray-300");
+              for (let i = parseInt(input.value); i < 5; i++) {
+                stars[4 - i].classList.add("far", "text-gray-300");
               }
             });
             // Initial state update
